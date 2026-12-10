@@ -1,0 +1,487 @@
+openapi: 3.0.3
+info:
+  title: Сервіс інвентаризації
+  version: 1.0.0
+  description: |
+    Сервіс веде облік речей: кожна має унікальний числовий `id`, назву, опис і фото.
+
+    Реєстрація та пошук доступні через дві веб-форми (`/register`, `/search`), решта операцій - JSON API (`/api/items`).
+
+    Для кожного існуючого шляху з непідтримуваним методом сервер повертає **405** із заголовком `Allow`,
+    для неіснуючого шляху - **404**.
+
+    Помилки API мають однаковий формат `{ "error": "<КОД>", "message": "<текст>" }`.
+    Веб-форми показують ті самі код і текст на HTML-сторінці.
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+servers:
+  - url: http://localhost:8080
+    description: Локальний запуск через docker compose
+security: []
+tags:
+  - name: Forms
+    description: Веб-форми та їхні обробники (HTML)
+  - name: Items
+    description: Речі в обліку (JSON)
+  - name: Photo
+    description: Фото речі
+
+paths:
+  /register:
+    description: Інші методи (PUT, PATCH, DELETE) - 405 із заголовком `Allow`.
+    get:
+      tags: [Forms]
+      operationId: getRegisterForm
+      summary: Форма реєстрації речі
+      description: Звичайна HTML-форма без JavaScript. Надсилає `multipart/form-data` на `POST /register`.
+      responses:
+        '200':
+          description: HTML-сторінка з формою
+          content:
+            text/html:
+              schema:
+                type: string
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Forms]
+      operationId: registerItem
+      summary: Зареєструвати нову річ (обробник форми)
+      description: |
+        Без назви річ не реєструється. Фото необов'язкове. Фото перевіряється за вмістом файлу
+        (jpeg, png, gif або webp), а не за типом, який повідомляє клієнт.
+        Форма без файлу (`application/x-www-form-urlencoded`) також приймається.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RegisterForm'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RegisterFormNoFile'
+      responses:
+        '201':
+          description: Річ зареєстровано, HTML-сторінка з результатом
+          headers:
+            Location:
+              description: Адреса створеної речі, наприклад `/api/items/5`
+              schema:
+                type: string
+          content:
+            text/html:
+              schema:
+                type: string
+        '400':
+          description: Немає назви, назва чи опис задовгі (HTML-сторінка з помилкою)
+          content:
+            text/html:
+              schema:
+                type: string
+        '413':
+          description: Файл більший за 5 МБ (HTML-сторінка з помилкою)
+          content:
+            text/html:
+              schema:
+                type: string
+        '415':
+          description: Файл не є зображенням jpeg, png, gif чи webp (HTML-сторінка з помилкою)
+          content:
+            text/html:
+              schema:
+                type: string
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /search:
+    description: Інші методи (POST, PUT, PATCH, DELETE) - 405 із заголовком `Allow`.
+    get:
+      tags: [Forms]
+      operationId: searchItem
+      summary: Форма пошуку або пошук речі за ідентифікатором
+      description: |
+        Без параметра `id` повертає HTML-форму пошуку. Форма надсилає `GET /search?id=...`;
+        якщо ввімкнено прапорець `includePhoto`, браузер додає `includePhoto=on`, якщо вимкнено - параметра немає.
+        З параметром `id` повертає HTML-сторінку з результатом пошуку.
+      parameters:
+        - name: id
+          in: query
+          required: false
+          description: Ідентифікатор речі (ціле число)
+          schema:
+            type: integer
+            minimum: 1
+          example: 1
+        - name: includePhoto
+          in: query
+          required: false
+          description: Якщо параметр є (будь-яке значення), у результат додається посилання на фото
+          schema:
+            type: string
+          example: 'on'
+      responses:
+        '200':
+          description: Форма пошуку (без `id`) або сторінка з результатом
+          content:
+            text/html:
+              schema:
+                type: string
+        '400':
+          description: '`id` не є цілим числом (HTML-сторінка з помилкою)'
+          content:
+            text/html:
+              schema:
+                type: string
+        '404':
+          description: Речі з таким `id` немає (HTML-сторінка з помилкою)
+          content:
+            text/html:
+              schema:
+                type: string
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/items:
+    description: Інші методи (POST, PUT, PATCH, DELETE) - 405 із заголовком `Allow`. Реєстрація - через `POST /register`.
+    get:
+      tags: [Items]
+      operationId: listItems
+      summary: Перелік усіх речей
+      description: Повертає всі речі (з усією інформацією та посиланням на фото), найновіші першими.
+      responses:
+        '200':
+          description: Перелік речей (може бути порожнім)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Item'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/items/{id}:
+    description: Інші методи (POST, PUT) - 405 із заголовком `Allow`.
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Items]
+      operationId: getItem
+      summary: Інформація про одну річ
+      responses:
+        '200':
+          description: Річ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+        '400':
+          $ref: '#/components/responses/InvalidId'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      tags: [Items]
+      operationId: updateItem
+      summary: Змінити назву та/або опис речі
+      description: |
+        Змінюються лише передані поля. Потрібне хоча б одне з `name`, `description`.
+        Поля `id`, `photoUrl`, `createdAt` ігноруються. Повторний запит з тими самими даними дає той самий результат.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateItem'
+            example:
+              name: Ноутбук Lenovo
+              description: Кафедра електроніки, кімната 12
+      responses:
+        '200':
+          description: Річ змінено, повертається оновлена річ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+        '400':
+          description: Некоректний `id`, тіло не є JSON-об'єктом, немає жодного поля, або поле некоректне
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                invalidBody:
+                  value:
+                    error: INVALID_BODY
+                    message: 'Тіло запиту має бути JSON-об''єктом (Content-Type: application/json) хоча б з одним полем: name, description'
+                invalidName:
+                  value:
+                    error: INVALID_NAME
+                    message: Назва обов'язкова і має містити від 1 до 100 символів
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Items]
+      operationId: deleteItem
+      summary: Видалити річ з обліку
+      description: Разом із рядком у базі видаляється і файл фото.
+      responses:
+        '204':
+          description: Річ видалено (тіла відповіді немає)
+        '400':
+          $ref: '#/components/responses/InvalidId'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/items/{id}/photo:
+    description: Інші методи (POST, PATCH, DELETE) - 405 із заголовком `Allow`.
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Photo]
+      operationId: getPhoto
+      summary: Отримати фото речі
+      description: 'Браузер показує відповідь як зображення (заголовок `Content-Type: image/...`).'
+      responses:
+        '200':
+          description: Файл фото
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/gif:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/InvalidId'
+        '404':
+          description: Речі немає або фото ще не завантажене
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                noItem:
+                  value:
+                    error: NOT_FOUND
+                    message: Річ не знайдено
+                noPhoto:
+                  value:
+                    error: PHOTO_NOT_FOUND
+                    message: Фото ще не завантажене
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Photo]
+      operationId: replacePhoto
+      summary: Замінити фото речі
+      description: |
+        Старий файл фото видаляється з диска. Якщо фото ще не було, воно просто додається.
+        Повторний запит з тим самим файлом дає той самий стан (PUT ідемпотентний).
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PhotoForm'
+      responses:
+        '200':
+          description: Фото замінено, повертається річ з новим посиланням
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+        '400':
+          description: Некоректний `id` або у формі немає файлу в полі `photo`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                invalidId:
+                  value:
+                    error: INVALID_ID
+                    message: id має бути додатним цілим числом
+                noFile:
+                  value:
+                    error: PHOTO_REQUIRED
+                    message: Потрібно передати файл у полі photo (multipart/form-data)
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          description: Файл більший за 5 МБ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: PAYLOAD_TOO_LARGE
+                message: Файл завеликий (максимум 5 МБ)
+        '415':
+          description: Файл не є зображенням jpeg, png, gif чи webp
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: UNSUPPORTED_MEDIA_TYPE
+                message: Файл має бути зображенням jpeg, png, gif або webp
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      description: Ідентифікатор речі (додатне ціле число)
+      schema:
+        type: integer
+        minimum: 1
+      example: 1
+
+  schemas:
+    Item:
+      type: object
+      description: Річ в обліку
+      required: [id, name, description, photoUrl, createdAt]
+      properties:
+        id:
+          type: integer
+          readOnly: true
+          description: Унікальний ідентифікатор (формує сервер)
+          example: 1
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Назва
+          example: Проєктор Epson
+        description:
+          type: string
+          maxLength: 2000
+          description: Опис (може бути порожнім)
+          example: Лекційна аудиторія 101
+        photoUrl:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+          description: Посилання на фото; null, якщо фото ще не завантажене
+          example: http://localhost:8080/api/items/1/photo
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+          description: Дата реєстрації (формує база)
+          example: '2026-12-10T10:00:00.000Z'
+
+    UpdateItem:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 2000
+
+    RegisterForm:
+      type: object
+      required: [inventory_name]
+      properties:
+        inventory_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Назва речі
+        description:
+          type: string
+          maxLength: 2000
+          description: Опис речі
+        photo:
+          type: string
+          format: binary
+          description: Фото (jpeg, png, gif або webp, до 5 МБ), необов'язкове
+
+    RegisterFormNoFile:
+      type: object
+      required: [inventory_name]
+      properties:
+        inventory_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 2000
+
+    PhotoForm:
+      type: object
+      required: [photo]
+      properties:
+        photo:
+          type: string
+          format: binary
+          description: Нове фото (jpeg, png, gif або webp, до 5 МБ)
+
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          description: Стабільний код помилки
+          example: NOT_FOUND
+        message:
+          type: string
+          description: Пояснення для людини
+          example: Річ не знайдено
+
+  responses:
+    InvalidId:
+      description: '`id` не є додатним цілим числом'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: INVALID_ID
+            message: id має бути додатним цілим числом
+    NotFound:
+      description: Речі з таким `id` немає
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: NOT_FOUND
+            message: Річ не знайдено
+    InternalError:
+      description: Несподівана помилка сервера (наприклад, база недоступна)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: INTERNAL_ERROR
+            message: Внутрішня помилка сервера
