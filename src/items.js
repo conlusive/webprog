@@ -57,7 +57,16 @@ router.route('/:id')
     }
     res.json(toItem(row, req));
   })
-  .all(methodNotAllowed(['GET', 'HEAD', 'PATCH']));
+  // DELETE - видалити річ разом із файлом фото. Один запит і видаляє рядок, і повертає ім'я файлу
+  .delete(async (req, res) => {
+    const row = await db.oneOrNone('DELETE FROM items WHERE id = $1 RETURNING photo_file', [parseId(req.params.id)]);
+    if (!row) {
+      throw new HttpError(404, 'NOT_FOUND', 'Річ не знайдено');
+    }
+    await removePhoto(req.app.locals.photosDir, row.photo_file);
+    res.status(204).end();
+  })
+  .all(methodNotAllowed(['GET', 'HEAD', 'PATCH', 'DELETE']));
 
 // ---------- Підресурс: /api/items/:id/photo ----------
 
