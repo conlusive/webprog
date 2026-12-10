@@ -3,9 +3,9 @@ import express from 'express';
 import db from './db.js';
 import { HttpError, methodNotAllowed } from './errors.js';
 import { toItem } from './item.js';
-import { registeredPage } from './pages.js';
+import { foundPage, registeredPage } from './pages.js';
 import { removePhoto, savePhoto, uploadPhoto } from './photos.js';
-import { checkDescription, checkName } from './validation.js';
+import { checkDescription, checkName, parseId } from './validation.js';
 
 const router = express.Router();
 const formsDir = fileURLToPath(new URL('../forms/', import.meta.url));
@@ -39,5 +39,24 @@ router.route('/register')
     res.status(201).location(`/api/items/${row.id}`).send(registeredPage(toItem(row, req)));
   })
   .all(methodNotAllowed(['GET', 'HEAD', 'POST']));
+
+// Форма пошуку. Без параметра id віддаємо саму форму, з id - результат пошуку.
+// Форма надсилає GET: пошук нічого не змінює, а адресу з параметрами можна зберегти в закладках.
+// Вимкнений прапорець браузер не надсилає взагалі, увімкнений - як includePhoto=on
+router.route('/search')
+  .get(async (req, res) => {
+    if (req.query.id === undefined) {
+      res.sendFile('SearchForm.html', { root: formsDir });
+      return;
+    }
+
+    const id = parseId(req.query.id); // 400, якщо не ціле число (або параметр повторено)
+    const row = await db.oneOrNone('SELECT * FROM items WHERE id = $1', [id]);
+    if (!row) {
+      throw new HttpError(404, 'NOT_FOUND', 'Річ не знайдено');
+    }
+    res.send(foundPage(toItem(row, req), req.query.includePhoto !== undefined));
+  })
+  .all(methodNotAllowed(['GET', 'HEAD']));
 
 export default router;
