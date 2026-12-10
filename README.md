@@ -23,6 +23,22 @@ Express 5 + PostgreSQL (pg-promise), усе працює в Docker. Сервіс
 
     node src/server.js --address 0.0.0.0 --port 3000 --photos-dir ./photos
 
+## Структура проєкту
+
+    db/init.sql        створення таблиці items
+    forms/             HTML-форми реєстрації та пошуку
+    src/server.js      аргументи командного рядка (commander), запуск
+    src/app.js         збирання застосунку, Swagger UI на /docs
+    src/web.js         маршрути форм: /register, /search
+    src/items.js       JSON API: /api/items, /api/items/{id}, /api/items/{id}/photo
+    src/photos.js      розбір multipart (multer), перевірка типу та збереження файлів
+    src/validation.js  перевірка id, назви, опису
+    src/errors.js      HttpError, 404, 405, єдина обробка помилок
+    src/pages.js       HTML-сторінки результатів
+    openapi.yaml       специфікація для Swagger UI
+    collection.json    колекція Postman
+    test-data/         файли для тестів (зображення, текстовий файл, завеликий файл)
+
 ## Розробка в контейнері
 
 - Сервер запускає `nodemon`: зміна файлу в `src/`, `forms/` чи `openapi.yaml` перезапускає сервер без перезбирання образу.
@@ -30,6 +46,8 @@ Express 5 + PostgreSQL (pg-promise), усе працює в Docker. Сервіс
   і натисніть inspect.
 - Колекція Postman - `collection.json`. Імпортуйте її в Postman і в налаштуваннях встановіть Working directory
   на папку проєкту (щоб працювали шляхи до файлів із `test-data/`). Змінна `baseUrl` задана в колекції.
+  Папки 1-4 запускаються підряд. Папка 5 (код 500) виконується вручну: `docker compose stop db`, запит,
+  потім `docker compose start db`.
 
 ## API
 
