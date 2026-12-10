@@ -3,6 +3,7 @@ import express from 'express';
 import swaggerUi from 'swagger-ui-express';
 import YAML from 'yaml';
 import { errorHandler, notFound } from './errors.js';
+import itemsRouter from './items.js';
 import webRouter from './web.js';
 
 // Специфікація читається з openapi.yaml під час запуску: у коді її копії немає
@@ -21,6 +22,8 @@ export default function createApp({ photosDir }) {
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(spec)); // Swagger UI
 
   app.use(webRouter); // веб-форми: /register, /search
+
+  app.use('/api/items', itemsRouter); // JSON API
 
   app.use(notFound); // жоден маршрут не підійшов
   app.use(errorHandler); // завжди останнім
