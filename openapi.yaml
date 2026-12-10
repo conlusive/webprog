@@ -16,8 +16,8 @@ info:
     name: MIT
     url: https://opensource.org/licenses/MIT
 servers:
-  - url: http://localhost:8080
-    description: Локальний запуск через docker compose
+  - url: /
+    description: Той самий сервер, з якого відкрито цю сторінку
 security: []
 tags:
   - name: Forms
