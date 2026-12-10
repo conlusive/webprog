@@ -1,0 +1,5 @@
+node_modules/
+.env
+photos/
+.idea/
+.DS_Store
